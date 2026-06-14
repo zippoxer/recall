@@ -116,12 +116,10 @@ impl Session {
         }
 
         // Default commands
-        match self.source {
-            SessionSource::ClaudeCode => ("claude".to_string(), vec!["--resume".to_string(), self.id.clone()]),
-            SessionSource::CodexCli => ("codex".to_string(), vec!["resume".to_string(), self.id.clone()]),
-            SessionSource::Factory => ("droid".to_string(), vec!["--resume".to_string(), self.id.clone()]),
-            SessionSource::OpenCode => ("opencode".to_string(), vec!["--session".to_string(), self.id.clone()]),
-        }
+        (
+            self.source.as_str().to_string(),
+            vec!["--resume".to_string(), self.id.clone()],
+        )
     }
 }
 
