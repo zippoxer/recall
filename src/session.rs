@@ -17,38 +17,38 @@ pub enum SessionSource {
 impl SessionSource {
     pub fn as_str(&self) -> &'static str {
         match self {
-            SessionSource::ClaudeCode => "claude",
-            SessionSource::CodexCli => "codex",
-            SessionSource::Factory => "factory",
-            SessionSource::OpenCode => "opencode",
+            Self::ClaudeCode => "claude",
+            Self::CodexCli => "codex",
+            Self::Factory => "factory",
+            Self::OpenCode => "opencode",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "claude" => Some(SessionSource::ClaudeCode),
-            "codex" => Some(SessionSource::CodexCli),
-            "factory" => Some(SessionSource::Factory),
-            "opencode" => Some(SessionSource::OpenCode),
-            _ => None,
-        }
+        Some(match s {
+            "claude" => Self::ClaudeCode,
+            "codex" => Self::CodexCli,
+            "factory" => Self::Factory,
+            "opencode" => Self::OpenCode,
+            _ => return None,
+        })
     }
 
     pub fn display_name(&self) -> &'static str {
         match self {
-            SessionSource::ClaudeCode => "Claude",
-            SessionSource::CodexCli => "Codex",
-            SessionSource::Factory => "Factory",
-            SessionSource::OpenCode => "OpenCode",
+            Self::ClaudeCode => "Claude",
+            Self::CodexCli => "Codex",
+            Self::Factory => "Factory",
+            Self::OpenCode => "OpenCode",
         }
     }
 
     pub fn icon(&self) -> &'static str {
         match self {
-            SessionSource::ClaudeCode => "●",
-            SessionSource::CodexCli => "■",
-            SessionSource::Factory => "◆",
-            SessionSource::OpenCode => "○",
+            Self::ClaudeCode => "●",
+            Self::CodexCli => "■",
+            Self::Factory => "◆",
+            Self::OpenCode => "○",
         }
     }
 }
@@ -63,8 +63,8 @@ pub enum Role {
 impl Role {
     pub fn as_str(&self) -> &'static str {
         match self {
-            Role::User => "user",
-            Role::Assistant => "assistant",
+            Self::User => "user",
+            Self::Assistant => "assistant",
         }
     }
 }
@@ -111,31 +111,16 @@ impl Session {
             let cmd = cmd.replace("{id}", &self.id);
             let parts: Vec<&str> = cmd.split_whitespace().collect();
             if !parts.is_empty() {
-                return (
-                    parts[0].to_string(),
-                    parts[1..].iter().map(|s| s.to_string()).collect(),
-                );
+                return (parts[0].to_string(), parts[1..].iter().map(|s| s.to_string()).collect());
             }
         }
 
         // Default commands
         match self.source {
-            SessionSource::ClaudeCode => (
-                "claude".to_string(),
-                vec!["--resume".to_string(), self.id.clone()],
-            ),
-            SessionSource::CodexCli => (
-                "codex".to_string(),
-                vec!["resume".to_string(), self.id.clone()],
-            ),
-            SessionSource::Factory => (
-                "droid".to_string(),
-                vec!["--resume".to_string(), self.id.clone()],
-            ),
-            SessionSource::OpenCode => (
-                "opencode".to_string(),
-                vec!["--session".to_string(), self.id.clone()],
-            ),
+            SessionSource::ClaudeCode => ("claude".to_string(), vec!["--resume".to_string(), self.id.clone()]),
+            SessionSource::CodexCli => ("codex".to_string(), vec!["resume".to_string(), self.id.clone()]),
+            SessionSource::Factory => ("droid".to_string(), vec!["--resume".to_string(), self.id.clone()]),
+            SessionSource::OpenCode => ("opencode".to_string(), vec!["--session".to_string(), self.id.clone()]),
         }
     }
 }
@@ -207,10 +192,7 @@ impl Session {
     /// Convert to ReadOutput for JSON serialization
     pub fn to_read_output(&self) -> ReadOutput {
         let (cmd, args) = self.resume_command();
-        let resume_str = std::iter::once(cmd)
-            .chain(args)
-            .collect::<Vec<_>>()
-            .join(" ");
+        let resume_str = std::iter::once(cmd).chain(args).collect::<Vec<_>>().join(" ");
 
         ReadOutput {
             session_id: self.id.clone(),
@@ -225,10 +207,7 @@ impl Session {
     /// Convert to SessionSummary for list output
     pub fn to_summary(&self) -> SessionSummary {
         let (cmd, args) = self.resume_command();
-        let resume_str = std::iter::once(cmd)
-            .chain(args)
-            .collect::<Vec<_>>()
-            .join(" ");
+        let resume_str = std::iter::once(cmd).chain(args).collect::<Vec<_>>().join(" ");
 
         SessionSummary {
             session_id: self.id.clone(),
