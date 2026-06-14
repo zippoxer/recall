@@ -34,6 +34,15 @@ impl SessionSource {
         })
     }
 
+    pub fn env_var(&self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "RECALL_CLAUDE_CMD",
+            Self::CodexCli => "RECALL_CODEX_CMD",
+            Self::Factory => "RECALL_FACTORY_CMD",
+            Self::OpenCode => "RECALL_OPENCODE_CMD",
+        }
+    }
+
     pub fn display_name(&self) -> &'static str {
         match self {
             Self::ClaudeCode => "Claude",
@@ -100,12 +109,7 @@ impl Session {
     /// Checks RECALL_CLAUDE_CMD / RECALL_CODEX_CMD / RECALL_FACTORY_CMD env vars first, falls back to defaults
     /// Env var format: "program arg1 arg2 {id}" where {id} is replaced with session ID
     pub fn resume_command(&self) -> (String, Vec<String>) {
-        let env_var = match self.source {
-            SessionSource::ClaudeCode => "RECALL_CLAUDE_CMD",
-            SessionSource::CodexCli => "RECALL_CODEX_CMD",
-            SessionSource::Factory => "RECALL_FACTORY_CMD",
-            SessionSource::OpenCode => "RECALL_OPENCODE_CMD",
-        };
+        let env_var = self.source.env_var();
 
         if let Ok(cmd) = std::env::var(env_var) {
             let cmd = cmd.replace("{id}", &self.id);
