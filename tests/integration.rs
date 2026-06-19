@@ -173,6 +173,61 @@ fn test_search_finds_matching_content() {
 }
 
 #[test]
+fn test_prune_removes_deleted_session_from_index() {
+    use recall::index::{prune_deleted_files, IndexState, SessionIndex};
+
+    // A session whose file is deleted after indexing must not linger in the
+    // index as a ghost result that fails to resume.
+    let temp_dir = TempDir::new().unwrap();
+    let index_path = temp_dir.path().join("index");
+    let state_path = temp_dir.path().join("state.json");
+
+    // Write a real Claude session file and index it. The path must live under
+    // `.claude/projects` for the parser to recognize the format.
+    let session_dir = temp_dir.path().join(".claude/projects/test-project");
+    std::fs::create_dir_all(&session_dir).unwrap();
+    let session_file = session_dir.join("ghost-session.jsonl");
+    std::fs::write(
+        &session_file,
+        "{\"cwd\":\"/test/project\",\"sessionId\":\"ghost-123\",\"type\":\"user\",\
+         \"message\":{\"role\":\"user\",\"content\":\"haystack needle haystack\"},\
+         \"timestamp\":\"2025-01-15T10:00:00.000Z\"}\n",
+    )
+    .unwrap();
+
+    let index = SessionIndex::open_or_create(&index_path).unwrap();
+    let mut state = IndexState::load(&state_path).unwrap();
+    let session = recall::parser::parse_session_file(&session_file).unwrap();
+
+    let mut writer = index.writer().unwrap();
+    index.index_session(&mut writer, &session).unwrap();
+    writer.commit().unwrap();
+    state.mark_indexed(&session_file);
+    index.reload().unwrap();
+
+    // Sanity: the session is searchable before deletion.
+    assert!(
+        !index.search("needle", 10).unwrap().is_empty(),
+        "Session should be searchable before its file is deleted"
+    );
+
+    // Delete the underlying file, then prune.
+    std::fs::remove_file(&session_file).unwrap();
+    let pruned = prune_deleted_files(&index, &mut writer, &mut state).unwrap();
+    index.reload().unwrap();
+
+    assert_eq!(pruned, 1, "Should prune exactly one deleted file");
+    assert!(
+        index.search("needle", 10).unwrap().is_empty(),
+        "Ghost session must be gone from the index after pruning"
+    );
+    assert!(
+        !state.indexed_files.contains_key(&session_file),
+        "Pruned file must be removed from index state"
+    );
+}
+
+#[test]
 fn test_search_no_results_shows_hint() {
     let _lock = lock_test();
     let temp_dir = setup_test_env();

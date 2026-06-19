@@ -1,6 +1,6 @@
 //! Synchronous indexing for CLI mode
 
-use super::indexer::{discover_and_sort_files, index_files, IndexProgress};
+use super::indexer::{discover_and_sort_files, index_files, prune_deleted_files, IndexProgress};
 use super::schema::default_index_path;
 use super::state::IndexState;
 use super::SessionIndex;
@@ -31,8 +31,18 @@ pub fn ensure_index_fresh(index: &SessionIndex) -> Result<()> {
         .collect();
 
     let total = files_to_index.len();
+
+    let mut writer = index.writer()?;
+
+    // Drop entries for files that have been deleted/moved since last index.
+    let pruned = prune_deleted_files(index, &mut writer, &mut state)?;
+
     if total == 0 {
-        // Nothing to index, we're fresh
+        // No new files to index; persist any pruning and we're fresh.
+        if pruned > 0 {
+            state.save(&state_path)?;
+            index.reload()?;
+        }
         return Ok(());
     }
 
@@ -41,8 +51,6 @@ pub fn ensure_index_fresh(index: &SessionIndex) -> Result<()> {
         total,
         if total == 1 { "" } else { "s" }
     );
-
-    let mut writer = index.writer()?;
 
     // Progress callback prints to stderr
     let on_progress = Box::new(|p: IndexProgress| {

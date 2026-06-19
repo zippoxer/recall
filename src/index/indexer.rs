@@ -34,6 +34,38 @@ pub fn discover_and_sort_files() -> Vec<PathBuf> {
     files
 }
 
+/// Remove index entries for files that no longer exist on disk.
+///
+/// Sessions whose source `.jsonl` was deleted or moved would otherwise linger
+/// in the index forever, surfacing as "ghost" search results that fail to
+/// resume (the file can no longer be parsed). This prunes them from both the
+/// Tantivy index and the persisted state. Returns the number of files pruned.
+pub fn prune_deleted_files(
+    index: &SessionIndex,
+    writer: &mut IndexWriter,
+    state: &mut IndexState,
+) -> Result<usize> {
+    let deleted: Vec<PathBuf> = state
+        .indexed_files
+        .keys()
+        .filter(|path| !path.exists())
+        .cloned()
+        .collect();
+
+    if deleted.is_empty() {
+        return Ok(0);
+    }
+
+    for path in &deleted {
+        index.delete_session(writer, path);
+        state.remove(path);
+    }
+
+    writer.commit()?;
+
+    Ok(deleted.len())
+}
+
 /// Index a batch of files, calling progress callbacks as work proceeds.
 ///
 /// - `on_progress`: Called every 50 files with current progress
