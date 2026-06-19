@@ -1,4 +1,7 @@
-use crate::index::{discover_and_sort_files, index_files, IndexProgress, IndexState, SessionIndex};
+use crate::index::{
+    discover_and_sort_files, index_files, prune_deleted_files, IndexProgress, IndexState,
+    SessionIndex,
+};
 use crate::parser;
 use crate::session::{SearchResult, Session};
 use anyhow::Result;
@@ -432,9 +435,20 @@ impl App {
 
     /// Handle Enter key - open conversation
     pub fn on_enter(&mut self) {
-        if let Some(result) = self.results.get(self.selected) {
-            if let Ok(session) = parser::parse_session_file(&result.session.file_path) {
-                self.should_resume = Some(session);
+        let Some(result) = self.results.get(self.selected) else {
+            return;
+        };
+        let file_path = result.session.file_path.clone();
+        match parser::parse_session_file(&file_path) {
+            Ok(session) => self.should_resume = Some(session),
+            Err(_) => {
+                // The session file is gone or unreadable (e.g. deleted/moved
+                // after indexing). Surface it instead of silently doing nothing;
+                // the stale entry is cleaned from the index by the next reindex.
+                self.status = Some(format!(
+                    "Cannot open session: file missing or unreadable ({})",
+                    file_path.display()
+                ));
             }
         }
     }
@@ -565,13 +579,6 @@ fn background_index(index_path: PathBuf, state_path: PathBuf, tx: Sender<IndexMs
         .cloned()
         .collect();
 
-    if files_to_index.is_empty() {
-        let _ = tx.send(IndexMsg::Done {
-            total_sessions: files.len(),
-        });
-        return;
-    }
-
     let mut writer = match index.writer() {
         Ok(w) => w,
         Err(e) => {
@@ -579,6 +586,27 @@ fn background_index(index_path: PathBuf, state_path: PathBuf, tx: Sender<IndexMs
             return;
         }
     };
+
+    // Drop entries for files that have been deleted/moved since last index,
+    // so they stop surfacing as ghost search results that fail to resume.
+    let pruned = match prune_deleted_files(&index, &mut writer, &mut state) {
+        Ok(n) => n,
+        Err(e) => {
+            let _ = tx.send(IndexMsg::Error(format!("Indexing failed: {}", e)));
+            return;
+        }
+    };
+
+    if files_to_index.is_empty() {
+        if pruned > 0 {
+            let _ = state.save(&state_path);
+            let _ = tx.send(IndexMsg::NeedsReload);
+        }
+        let _ = tx.send(IndexMsg::Done {
+            total_sessions: files.len(),
+        });
+        return;
+    }
 
     // Progress callback sends to channel
     let tx_progress = tx.clone();
